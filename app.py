@@ -1,5 +1,6 @@
 import json
 import re
+from collections.abc import Callable
 from typing import cast
 from wsgiref.simple_server import make_server
 from wsgiref.types import StartResponse, WSGIEnvironment
@@ -91,11 +92,63 @@ def not_found(environ: WSGIEnvironment) -> Response:
     return Response('404 Not Found', 'Not found')
 
 
-ROUTES = {
-    '/': {'GET': get_root},
-    '/shifts/': {
+def update_selected_shift(environ: WSGIEnvironment, shift_id: int) -> Response:
+    content_length = environ.get('CONTENT_LENGTH')
+    if not content_length:
+        return Response('400 Bad Request', 'Empty Body')
+
+    try:
+        content_length = int(content_length)
+    except ValueError:
+        return Response('400 Bad Request', 'Content length must be int')
+
+    if content_length < 1:
+        return Response('400 Bad Request', 'Content length must be positive')
+
+    stream = environ['wsgi.input']
+    body = stream.read(content_length)
+    try:
+        data = json.loads(body)
+    except json.JSONDecodeError:
+        return Response('400 Bad Request', 'Invalid JSON')
+    except UnicodeDecodeError:
+        return Response('400 Bad Request', 'Invalid JSON coding')
+
+    if not isinstance(data, dict):
+        return Response('400 Bad Request', 'Object must be dict')
+    data = cast(dict[str, object], data)
+
+    if 'duration' not in data:
+        return Response('400 Bad Request', '"duration" must be in dict')
+
+    duration = data['duration']
+    if type(duration) is not int:
+        return Response('400 Bad Request', '"duration" must be int')
+
+    if duration <= 0:
+        return Response('400 Bad Request', '"duration" must be positive')
+
+    updated_shift = db.update_shift(shift_id, duration)
+    if updated_shift is not None:
+        return Response(
+            '200 OK',
+            json.dumps(updated_shift),
+            'application/json',
+        )
+    return Response('404 Not Found', 'Not found')
+
+
+type Handler = Callable[..., Response]
+
+ROUTES: dict[str, dict[str, Handler]] = {
+    r'/': {'GET': get_root},
+    r'/shifts/': {
         'GET': get_shifts,
         'POST': create_shift,
+    },
+    r'/shifts/(\d+)/': {
+        'GET': get_selected_shift,
+        'PATCH': update_selected_shift,
     },
 }
 
@@ -104,26 +157,22 @@ def do_request(environ: WSGIEnvironment) -> Response:
     method = environ['REQUEST_METHOD']
     path_info = environ['PATH_INFO']
 
-    if allowed_methods := ROUTES.get(path_info):
-        handler = allowed_methods.get(method, not_allowed)
-        response = handler(environ)
-        if method not in allowed_methods:
+    for pattern, allowed_methods in ROUTES.items():
+        found = re.fullmatch(pattern, path_info)
+        if found is None:
+            continue
+
+        handler = allowed_methods.get(method)
+        if handler is None:
+            response = not_allowed(environ)
             response.headers.append(
                 ('Allow', ', '.join(allowed_methods.keys()))
             )
-    else:
-        found = re.fullmatch(r'/shifts/(\d+)/', path_info)
-        if found:
-            if method == 'GET':
-                shift_id = int(found.group(1))
-                response = get_selected_shift(environ, shift_id)
-            else:
-                response = not_allowed(environ)
-                response.headers.append(('Allow', 'GET'))
-        else:
-            response = not_found(environ)
+            return response
 
-    return response
+        return handler(environ, *(int(i) for i in found.groups()))
+
+    return not_found(environ)
 
 
 def application(

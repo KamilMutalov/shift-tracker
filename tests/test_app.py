@@ -202,4 +202,70 @@ def test_shift_route_errors(
     assert response.status == expected_status
     assert response.body == expected_body
     if expected_status == '405 Method Not Allowed':
-        assert ('Allow', 'GET') in response.headers
+        assert ('Allow', 'GET, PATCH') in response.headers
+
+
+@pytest.mark.usefixtures('test_db')
+def test_update_existing_shift() -> None:
+    db.create_shift(8)
+    body = json.dumps({'duration': 5}).encode('utf-8')
+    environ: WSGIEnvironment = {
+        'REQUEST_METHOD': 'PATCH',
+        'PATH_INFO': '/shifts/1/',
+        'CONTENT_LENGTH': str(len(body)),
+        'CONTENT_TYPE': 'application/json',
+        'wsgi.input': BytesIO(body),
+    }
+    response = app.do_request(environ)
+
+    assert response.status == '200 OK'
+    assert ('Content-Type', 'application/json') in response.headers
+    assert json.loads(response.body) == db.get_shift(1)
+    assert db.get_shift(1) == {'id': 1, 'duration': 5}
+
+
+@pytest.mark.usefixtures('test_db')
+def test_update_nonexistent_shift() -> None:
+    db.create_shift(8)
+    body = json.dumps({'duration': 5}).encode('utf-8')
+    environ: WSGIEnvironment = {
+        'REQUEST_METHOD': 'PATCH',
+        'PATH_INFO': '/shifts/2/',
+        'CONTENT_LENGTH': str(len(body)),
+        'CONTENT_TYPE': 'application/json',
+        'wsgi.input': BytesIO(body),
+    }
+    response = app.do_request(environ)
+
+    assert response.status == '404 Not Found'
+
+
+@pytest.mark.usefixtures('test_db')
+@pytest.mark.parametrize(
+    'body',
+    [
+        json.dumps({'duration': None}).encode('utf-8'),
+        json.dumps({'boba': 5}).encode('utf-8'),
+        json.dumps({}).encode('utf-8'),
+        json.dumps([]).encode('utf-8'),
+        json.dumps('aboba').encode('utf-8'),
+        json.dumps({'duration': 0}).encode('utf-8'),
+        json.dumps({'duration': -5}).encode('utf-8'),
+        json.dumps({'duration': True}).encode('utf-8'),
+        json.dumps({'duration': '8'}).encode('utf-8'),
+        b'agsagfafa',
+    ],
+)
+def test_update_shift_invalid_body(body: bytes) -> None:
+    shift = db.create_shift(8)
+    environ: WSGIEnvironment = {
+        'REQUEST_METHOD': 'PATCH',
+        'PATH_INFO': '/shifts/1/',
+        'CONTENT_LENGTH': str(len(body)),
+        'CONTENT_TYPE': 'application/json',
+        'wsgi.input': BytesIO(body),
+    }
+    response = app.do_request(environ)
+
+    assert response.status == '400 Bad Request'
+    assert shift == db.get_shift(1)
