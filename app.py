@@ -1,4 +1,5 @@
 import json
+import re
 from typing import cast
 from wsgiref.simple_server import make_server
 from wsgiref.types import StartResponse, WSGIEnvironment
@@ -28,6 +29,14 @@ def get_root(environ: WSGIEnvironment) -> Response:
 def get_shifts(environ: WSGIEnvironment) -> Response:
     body = json.dumps(db.get_shifts())
     return Response('200 OK', body, content_type='application/json')
+
+
+def get_selected_shift(environ: WSGIEnvironment, shift_id: int) -> Response:
+    body = db.get_shift(shift_id)
+    if body is not None:
+        json_body = json.dumps(body)
+        return Response('200 OK', json_body, content_type='application/json')
+    return Response('404 Not Found', 'Not found')
 
 
 def create_shift(environ: WSGIEnvironment) -> Response:
@@ -103,7 +112,16 @@ def do_request(environ: WSGIEnvironment) -> Response:
                 ('Allow', ', '.join(allowed_methods.keys()))
             )
     else:
-        response = not_found(environ)
+        found = re.fullmatch(r'/shifts/(\d+)/', path_info)
+        if found:
+            if method == 'GET':
+                shift_id = int(found.group(1))
+                response = get_selected_shift(environ, shift_id)
+            else:
+                response = not_allowed(environ)
+                response.headers.append(('Allow', 'GET'))
+        else:
+            response = not_found(environ)
 
     return response
 

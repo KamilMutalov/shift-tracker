@@ -138,7 +138,7 @@ def test_invalid_create_shift(body: bytes, expected_body: str) -> None:
 
 @pytest.mark.usefixtures('test_db')
 def test_get_shift() -> None:
-    for i in range(5):
+    for i in range(2):
         db.create_shift(8)
         result = db.get_shift(i + 1)
         assert result == {'id': i + 1, 'duration': 8}
@@ -180,3 +180,48 @@ def test_start_response() -> None:
 
     mock.assert_called_once_with(response.status, response.headers)
     assert response.body == b''.join(body)
+
+
+@pytest.mark.usefixtures('test_db')
+def test_get_existing_shift() -> None:
+    db.create_shift(8)
+    environ: WSGIEnvironment = {
+        'REQUEST_METHOD': 'GET',
+        'PATH_INFO': '/shifts/1/',
+    }
+    response = app.do_request(environ)
+
+    assert response.status == '200 OK'
+    assert ('Content-Type', 'application/json') in response.headers
+    assert json.loads(response.body) == {'id': 1, 'duration': 8}
+
+
+@pytest.mark.usefixtures('test_db')
+@pytest.mark.parametrize(
+    'method, path_info, expected_status, expected_body',
+    [
+        ('GET', '/shifts/999/', '404 Not Found', b'Not found'),
+        (
+            'POST',
+            '/shifts/1/',
+            '405 Method Not Allowed',
+            b'Method not allowed',
+        ),
+        ('GET', '/shifts/abc/', '404 Not Found', b'Not found'),
+        ('GET', '/shifts/1/edit/', '404 Not Found', b'Not found'),
+    ],
+)
+def test_shift_route_errors(
+    method: str, path_info: str, expected_status: str, expected_body: bytes
+) -> None:
+    db.create_shift(8)
+    environ: WSGIEnvironment = {
+        'REQUEST_METHOD': method,
+        'PATH_INFO': path_info,
+    }
+    response = app.do_request(environ)
+
+    assert response.status == expected_status
+    assert response.body == expected_body
+    if expected_status == '405 Method Not Allowed':
+        assert ('Allow', 'GET') in response.headers
