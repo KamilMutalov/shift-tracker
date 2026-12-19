@@ -1,4 +1,5 @@
 import json
+import sqlite3
 from io import BytesIO
 from pathlib import Path
 from unittest.mock import Mock
@@ -225,3 +226,27 @@ def test_shift_route_errors(
     assert response.body == expected_body
     if expected_status == '405 Method Not Allowed':
         assert ('Allow', 'GET') in response.headers
+
+
+@pytest.mark.usefixtures('test_db')
+def test_update_existing_shift() -> None:
+    db.create_shift(8)
+    shift = db.update_shift(1, 5)
+
+    assert shift == {'id': 1, 'duration': 5}
+    assert shift == db.get_shift(1)
+
+
+@pytest.mark.usefixtures('test_db')
+def test_update_nonexistent_shift() -> None:
+    shift = db.update_shift(1, 5)
+    assert shift is None
+
+
+@pytest.mark.usefixtures('test_db')
+@pytest.mark.parametrize('duration', [0, -5])
+def test_update_invalid_duration(duration: int) -> None:
+    shift = db.create_shift(8)
+    with pytest.raises(sqlite3.IntegrityError):
+        db.update_shift(1, duration)
+    assert shift == db.get_shift(1)

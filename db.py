@@ -40,4 +40,18 @@ def create_shift(duration: int) -> dict[str, int]:
             'INSERT INTO shifts (duration) VALUES (?) RETURNING id, duration',
             (duration,),
         )
-        return {'id': cursor.fetchone()[0], 'duration': duration}
+        fetched_id, fetched_duration = cursor.fetchone()
+        return {'id': fetched_id, 'duration': fetched_duration}
+
+
+def update_shift(shift_id: int, duration: int) -> dict[str, int] | None:
+    with closing(sqlite3.connect(DB)) as conn, conn:
+        cursor = conn.execute(
+            'UPDATE shifts SET duration = ?'
+            'WHERE id = ? RETURNING id, duration',
+            (duration, shift_id),
+        )
+        if (fetched := cursor.fetchone()) is not None:
+            fetched_id, fetched_duration = fetched
+            return {'id': fetched_id, 'duration': fetched_duration}
+        return None
