@@ -1,7 +1,5 @@
 import json
-import sqlite3
 from io import BytesIO
-from pathlib import Path
 from unittest.mock import Mock
 from wsgiref.types import WSGIEnvironment
 
@@ -9,13 +7,6 @@ import pytest
 
 import app
 import db
-
-
-@pytest.fixture
-def test_db(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    path = tmp_path / 'test.db'
-    monkeypatch.setattr(db, 'DB', str(path))
-    db.init_db()
 
 
 def test_get_root() -> None:
@@ -33,23 +24,7 @@ def test_get_root() -> None:
     assert response.body == expected_body
 
 
-def test_delete_shifts() -> None:
-    environ: WSGIEnvironment = {
-        'REQUEST_METHOD': 'DELETE',
-        'PATH_INFO': '/shifts/',
-    }
-    response = app.do_request(environ)
-    headers = dict(response.headers)
-    expected_body = b'Method not allowed'
-
-    assert response.status == '405 Method Not Allowed'
-    assert headers['Content-Type'] == 'text/plain'
-    assert headers['Content-Length'] == str(len(expected_body))
-    assert headers.get('Allow') == 'GET, POST'
-    assert response.body == expected_body
-
-
-def test_get_not_found() -> None:
+def test_unknown_route() -> None:
     environ = {
         'REQUEST_METHOD': 'GET',
         'PATH_INFO': '/abracadabra/',
@@ -62,6 +37,52 @@ def test_get_not_found() -> None:
     assert headers['Content-Type'] == 'text/plain'
     assert headers['Content-Length'] == str(len(expected_body))
     assert response.body == expected_body
+
+
+def test_wsgi_application() -> None:
+    environ: WSGIEnvironment = {
+        'REQUEST_METHOD': 'GET',
+        'PATH_INFO': '/',
+    }
+    response = app.do_request(environ)
+
+    mock = Mock()
+    body = app.application(environ, mock)
+
+    mock.assert_called_once_with(response.status, response.headers)
+    assert response.body == b''.join(body)
+
+
+@pytest.mark.usefixtures('test_db')
+def test_get_shifts_empty() -> None:
+    environ: WSGIEnvironment = {
+        'REQUEST_METHOD': 'GET',
+        'PATH_INFO': '/shifts/',
+    }
+    response = app.do_request(environ)
+    headers = dict(response.headers)
+
+    assert response.status == '200 OK'
+    assert headers['Content-Type'] == 'application/json'
+    assert json.loads(response.body) == []
+
+
+@pytest.mark.usefixtures('test_db')
+def test_get_shifts_nonempty() -> None:
+    db.create_shift(8)
+    environ: WSGIEnvironment = {
+        'REQUEST_METHOD': 'GET',
+        'PATH_INFO': '/shifts/',
+    }
+    response = app.do_request(environ)
+    headers = dict(response.headers)
+
+    assert response.status == '200 OK'
+    assert headers['Content-Type'] == 'application/json'
+
+    expected_data = [{'id': 1, 'duration': 8}]
+    data = json.loads(response.body)
+    assert expected_data == data
 
 
 @pytest.mark.usefixtures('test_db')
@@ -89,20 +110,6 @@ def test_create_shift() -> None:
 
 
 @pytest.mark.usefixtures('test_db')
-def test_empty_shifts() -> None:
-    environ: WSGIEnvironment = {
-        'REQUEST_METHOD': 'GET',
-        'PATH_INFO': '/shifts/',
-    }
-    response = app.do_request(environ)
-    headers = dict(response.headers)
-
-    assert response.status == '200 OK'
-    assert headers['Content-Type'] == 'application/json'
-    assert json.loads(response.body) == []
-
-
-@pytest.mark.usefixtures('test_db')
 @pytest.mark.parametrize(
     'body, expected_body',
     [
@@ -117,7 +124,7 @@ def test_empty_shifts() -> None:
         (b'[]', 'Object must be dict'),
     ],
 )
-def test_invalid_create_shift(body: bytes, expected_body: str) -> None:
+def test_create_shift_invalid_body(body: bytes, expected_body: str) -> None:
     environ: WSGIEnvironment = {
         'REQUEST_METHOD': 'POST',
         'PATH_INFO': '/shifts/',
@@ -137,50 +144,20 @@ def test_invalid_create_shift(body: bytes, expected_body: str) -> None:
     assert db.get_shifts() == []
 
 
-@pytest.mark.usefixtures('test_db')
-def test_get_shift() -> None:
-    for i in range(2):
-        db.create_shift(8)
-        result = db.get_shift(i + 1)
-        assert result == {'id': i + 1, 'duration': 8}
-
-
-@pytest.mark.usefixtures('test_db')
-def test_get_nonexistent_shift() -> None:
-    result = db.get_shift(1)
-    assert result is None
-
-
-@pytest.mark.usefixtures('test_db')
-def test_get_shifts() -> None:
-    db.create_shift(8)
+def test_shifts_method_not_allowed() -> None:
     environ: WSGIEnvironment = {
-        'REQUEST_METHOD': 'GET',
+        'REQUEST_METHOD': 'DELETE',
         'PATH_INFO': '/shifts/',
     }
     response = app.do_request(environ)
     headers = dict(response.headers)
+    expected_body = b'Method not allowed'
 
-    assert response.status == '200 OK'
-    assert headers['Content-Type'] == 'application/json'
-
-    expected_data = [{'id': 1, 'duration': 8}]
-    data = json.loads(response.body)
-    assert expected_data == data
-
-
-def test_start_response() -> None:
-    environ: WSGIEnvironment = {
-        'REQUEST_METHOD': 'GET',
-        'PATH_INFO': '/',
-    }
-    response = app.do_request(environ)
-
-    mock = Mock()
-    body = app.application(environ, mock)
-
-    mock.assert_called_once_with(response.status, response.headers)
-    assert response.body == b''.join(body)
+    assert response.status == '405 Method Not Allowed'
+    assert headers['Content-Type'] == 'text/plain'
+    assert headers['Content-Length'] == str(len(expected_body))
+    assert headers.get('Allow') == 'GET, POST'
+    assert response.body == expected_body
 
 
 @pytest.mark.usefixtures('test_db')
@@ -226,27 +203,3 @@ def test_shift_route_errors(
     assert response.body == expected_body
     if expected_status == '405 Method Not Allowed':
         assert ('Allow', 'GET') in response.headers
-
-
-@pytest.mark.usefixtures('test_db')
-def test_update_existing_shift() -> None:
-    db.create_shift(8)
-    shift = db.update_shift(1, 5)
-
-    assert shift == {'id': 1, 'duration': 5}
-    assert shift == db.get_shift(1)
-
-
-@pytest.mark.usefixtures('test_db')
-def test_update_nonexistent_shift() -> None:
-    shift = db.update_shift(1, 5)
-    assert shift is None
-
-
-@pytest.mark.usefixtures('test_db')
-@pytest.mark.parametrize('duration', [0, -5])
-def test_update_invalid_duration(duration: int) -> None:
-    shift = db.create_shift(8)
-    with pytest.raises(sqlite3.IntegrityError):
-        db.update_shift(1, duration)
-    assert shift == db.get_shift(1)
