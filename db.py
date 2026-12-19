@@ -14,6 +14,17 @@ def init_db() -> None:
             """)
 
 
+def get_shift(shift_id: int) -> dict[str, int] | None:
+    with closing(sqlite3.connect(DB)) as conn, conn:
+        cursor = conn.execute(
+            'SELECT id, duration FROM shifts WHERE id = ?;', (shift_id,)
+        )
+        if (fetched := cursor.fetchone()) is not None:
+            fetched_id, fetched_duration = fetched
+            return {'id': fetched_id, 'duration': fetched_duration}
+        return None
+
+
 def get_shifts() -> list[dict[str, int]]:
     with closing(sqlite3.connect(DB)) as conn, conn:
         cursor = conn.execute('SELECT * FROM shifts')
@@ -30,6 +41,3 @@ def create_shift(duration: int) -> dict[str, int]:
             (duration,),
         )
         return {'id': cursor.fetchone()[0], 'duration': duration}
-
-
-# chatgpt loh

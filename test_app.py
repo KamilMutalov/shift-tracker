@@ -137,6 +137,20 @@ def test_invalid_create_shift(body: bytes, expected_body: str) -> None:
 
 
 @pytest.mark.usefixtures('test_db')
+def test_get_shift() -> None:
+    for i in range(5):
+        db.create_shift(8)
+        result = db.get_shift(i + 1)
+        assert result == {'id': i + 1, 'duration': 8}
+
+
+@pytest.mark.usefixtures('test_db')
+def test_get_nonexistent_shift() -> None:
+    result = db.get_shift(1)
+    assert result is None
+
+
+@pytest.mark.usefixtures('test_db')
 def test_get_shifts() -> None:
     db.create_shift(8)
     environ: WSGIEnvironment = {
