@@ -86,8 +86,9 @@ def test_get_shifts_nonempty() -> None:
 
 
 @pytest.mark.usefixtures('test_db')
-def test_create_shift() -> None:
-    body = json.dumps({'duration': 8}).encode('utf-8')
+@pytest.mark.parametrize('duration', [8, 2**63 - 1])
+def test_create_shift(duration: int) -> None:
+    body = json.dumps({'duration': duration}).encode('utf-8')
     environ: WSGIEnvironment = {
         'REQUEST_METHOD': 'POST',
         'PATH_INFO': '/shifts/',
@@ -103,7 +104,7 @@ def test_create_shift() -> None:
     assert headers['Content-Type'] == 'application/json'
     assert headers['Content-Length'] == str(len(response.body))
 
-    expected_data = {'id': 1, 'duration': 8}
+    expected_data = {'id': 1, 'duration': duration}
     data = json.loads(response.body)
     assert expected_data == data
     assert db.get_shifts() == [data]
@@ -116,6 +117,10 @@ def test_create_shift() -> None:
         (b'{"duration": 8', 'Invalid JSON'),
         (b'{"duration": -5}', '"duration" must be positive'),
         (b'{"duration": 0}', '"duration" must be positive'),
+        (
+            b'{"duration": 9223372036854775808}',
+            '"duration" must be lower than 2^63',
+        ),
         (b'{"duration": true}', '"duration" must be int'),
         (b'{"duration": "8"}', '"duration" must be int'),
         (b'{"duration": null}', '"duration" must be int'),
@@ -206,9 +211,10 @@ def test_shift_route_errors(
 
 
 @pytest.mark.usefixtures('test_db')
-def test_update_existing_shift() -> None:
+@pytest.mark.parametrize('duration', [5, 2**63 - 1])
+def test_update_existing_shift(duration: int) -> None:
     db.create_shift(8)
-    body = json.dumps({'duration': 5}).encode('utf-8')
+    body = json.dumps({'duration': duration}).encode('utf-8')
     environ: WSGIEnvironment = {
         'REQUEST_METHOD': 'PATCH',
         'PATH_INFO': '/shifts/1/',
@@ -221,7 +227,7 @@ def test_update_existing_shift() -> None:
     assert response.status == '200 OK'
     assert ('Content-Type', 'application/json') in response.headers
     assert json.loads(response.body) == db.get_shift(1)
-    assert db.get_shift(1) == {'id': 1, 'duration': 5}
+    assert db.get_shift(1) == {'id': 1, 'duration': duration}
 
 
 @pytest.mark.usefixtures('test_db')
@@ -244,15 +250,16 @@ def test_update_nonexistent_shift() -> None:
 @pytest.mark.parametrize(
     'body',
     [
-        json.dumps({'duration': None}).encode('utf-8'),
-        json.dumps({'boba': 5}).encode('utf-8'),
-        json.dumps({}).encode('utf-8'),
-        json.dumps([]).encode('utf-8'),
-        json.dumps('aboba').encode('utf-8'),
-        json.dumps({'duration': 0}).encode('utf-8'),
-        json.dumps({'duration': -5}).encode('utf-8'),
-        json.dumps({'duration': True}).encode('utf-8'),
-        json.dumps({'duration': '8'}).encode('utf-8'),
+        b'{"duration": null}',
+        b'{"boba": 5}',
+        b'{}',
+        b'[]',
+        b'"aboba"',
+        b'{"duration": 0}',
+        b'{"duration": -5}',
+        b'{"duration": 9223372036854775808}',
+        b'{"duration": true}',
+        b'{"duration": "8"}',
         b'agsagfafa',
     ],
 )
