@@ -40,7 +40,7 @@ def get_selected_shift(environ: WSGIEnvironment, shift_id: int) -> Response:
     return Response('404 Not Found', 'Not found')
 
 
-def create_shift(environ: WSGIEnvironment) -> Response:
+def validate_duration_request(environ: WSGIEnvironment) -> Response | int:
     content_length = environ.get('CONTENT_LENGTH')
     if not content_length:
         return Response('400 Bad Request', 'Empty Body')
@@ -76,7 +76,15 @@ def create_shift(environ: WSGIEnvironment) -> Response:
     if duration <= 0:
         return Response('400 Bad Request', '"duration" must be positive')
 
-    new_shift = db.create_shift(duration)
+    return duration
+
+
+def create_shift(environ: WSGIEnvironment) -> Response:
+    result = validate_duration_request(environ)
+    if isinstance(result, Response):
+        return result
+    
+    new_shift = db.create_shift(result)
     return Response(
         '201 Created',
         json.dumps(new_shift),
@@ -93,42 +101,11 @@ def not_found(environ: WSGIEnvironment) -> Response:
 
 
 def update_selected_shift(environ: WSGIEnvironment, shift_id: int) -> Response:
-    content_length = environ.get('CONTENT_LENGTH')
-    if not content_length:
-        return Response('400 Bad Request', 'Empty Body')
-
-    try:
-        content_length = int(content_length)
-    except ValueError:
-        return Response('400 Bad Request', 'Content length must be int')
-
-    if content_length < 1:
-        return Response('400 Bad Request', 'Content length must be positive')
-
-    stream = environ['wsgi.input']
-    body = stream.read(content_length)
-    try:
-        data = json.loads(body)
-    except json.JSONDecodeError:
-        return Response('400 Bad Request', 'Invalid JSON')
-    except UnicodeDecodeError:
-        return Response('400 Bad Request', 'Invalid JSON coding')
-
-    if not isinstance(data, dict):
-        return Response('400 Bad Request', 'Object must be dict')
-    data = cast(dict[str, object], data)
-
-    if 'duration' not in data:
-        return Response('400 Bad Request', '"duration" must be in dict')
-
-    duration = data['duration']
-    if type(duration) is not int:
-        return Response('400 Bad Request', '"duration" must be int')
-
-    if duration <= 0:
-        return Response('400 Bad Request', '"duration" must be positive')
-
-    updated_shift = db.update_shift(shift_id, duration)
+    result = validate_duration_request(environ)
+    if isinstance(result, Response):
+        return result
+    
+    updated_shift = db.update_shift(shift_id, result)
     if updated_shift is not None:
         return Response(
             '200 OK',
