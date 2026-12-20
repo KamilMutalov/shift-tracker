@@ -38,3 +38,21 @@ def test_update_invalid_duration(duration: int) -> None:
     with pytest.raises(sqlite3.IntegrityError):
         db.update_shift(1, duration)
     assert shift == db.get_shift(1)
+
+
+def test_delete_existing_shift() -> None:
+    for _ in range(2):
+        db.create_shift(8)
+    result = db.delete_shift(2)
+
+    assert result
+    assert db.get_shift(1) is not None
+    assert db.get_shift(2) is None
+
+
+def test_delete_nonexistent_shift() -> None:
+    db.create_shift(8)
+    result = db.delete_shift(2)
+
+    assert not result
+    assert db.get_shift(1) is not None
