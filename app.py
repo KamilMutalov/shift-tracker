@@ -75,6 +75,11 @@ def validate_duration_request(environ: WSGIEnvironment) -> Response | int:
     if duration <= 0:
         return Response('400 Bad Request', '"duration" must be positive')
 
+    if duration >= 2**63:
+        return Response(
+            '400 Bad Request', '"duration" must be lower than 2^63'
+        )
+
     return duration
 
 
