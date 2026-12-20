@@ -22,10 +22,6 @@ class Response:
             self.headers.append(('Content-Length', str(len(self.body))))
 
 
-def get_root(environ: WSGIEnvironment) -> Response:
-    return Response('200 OK', 'Hello, world!')
-
-
 def get_shifts(environ: WSGIEnvironment) -> Response:
     body = json.dumps(db.get_shifts())
     return Response('200 OK', body, content_type='application/json')
@@ -129,7 +125,6 @@ def delete_selected_shift(environ: WSGIEnvironment, shift_id: int) -> Response:
 type Handler = Callable[..., Response]
 
 ROUTES: dict[str, dict[str, Handler]] = {
-    r'/': {'GET': get_root},
     r'/shifts/': {
         'GET': get_shifts,
         'POST': create_shift,

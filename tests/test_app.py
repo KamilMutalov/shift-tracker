@@ -9,21 +9,6 @@ import app
 import db
 
 
-def test_get_root() -> None:
-    environ: WSGIEnvironment = {
-        'REQUEST_METHOD': 'GET',
-        'PATH_INFO': '/',
-    }
-    response = app.do_request(environ)
-    headers = dict(response.headers)
-    expected_body = b'Hello, world!'
-
-    assert response.status == '200 OK'
-    assert headers['Content-Type'] == 'text/plain'
-    assert headers['Content-Length'] == str(len(expected_body))
-    assert response.body == expected_body
-
-
 def test_unknown_route() -> None:
     environ = {
         'REQUEST_METHOD': 'GET',
@@ -39,10 +24,11 @@ def test_unknown_route() -> None:
     assert response.body == expected_body
 
 
+@pytest.mark.usefixtures('test_db')
 def test_wsgi_application() -> None:
     environ: WSGIEnvironment = {
         'REQUEST_METHOD': 'GET',
-        'PATH_INFO': '/',
+        'PATH_INFO': '/shifts/',
     }
     response = app.do_request(environ)
 
