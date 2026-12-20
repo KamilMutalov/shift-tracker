@@ -47,7 +47,7 @@ def create_shift(duration: int) -> dict[str, int]:
 def update_shift(shift_id: int, duration: int) -> dict[str, int] | None:
     with closing(sqlite3.connect(DB)) as conn, conn:
         cursor = conn.execute(
-            'UPDATE shifts SET duration = ?'
+            'UPDATE shifts SET duration = ? '
             'WHERE id = ? RETURNING id, duration',
             (duration, shift_id),
         )
@@ -55,3 +55,12 @@ def update_shift(shift_id: int, duration: int) -> dict[str, int] | None:
             fetched_id, fetched_duration = fetched
             return {'id': fetched_id, 'duration': fetched_duration}
         return None
+
+
+def delete_shift(shift_id: int) -> bool:
+    with closing(sqlite3.connect(DB)) as conn, conn:
+        cursor = conn.execute(
+            'DELETE FROM shifts WHERE id = ?;',
+            (shift_id,),
+        )
+        return cursor.rowcount == 1
