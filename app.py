@@ -159,7 +159,13 @@ def do_request(environ: WSGIEnvironment) -> Response:
             )
             return response
 
-        return handler(environ, *(int(i) for i in found.groups()))
+        try:
+            args = tuple(int(i) for i in found.groups())
+        except ValueError:
+            pass
+        else:
+            if all(1 <= i <= 2**63 - 1 for i in args):
+                return handler(environ, *args)
 
     return not_found(environ)
 

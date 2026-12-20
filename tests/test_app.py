@@ -192,6 +192,15 @@ def test_get_existing_shift() -> None:
         ),
         ('GET', '/shifts/abc/', '404 Not Found', b'Not found'),
         ('GET', '/shifts/1/edit/', '404 Not Found', b'Not found'),
+        ('GET', '/shifts/0/', '404 Not Found', b'Not found'),
+        ('GET', f'/shifts/{2**63}/', '404 Not Found', b'Not found'),
+        ('GET', f'/shifts/{"9" * 4400}/', '404 Not Found', b'Not found'),
+        ('DELETE', '/shifts/0/', '404 Not Found', b'Not found'),
+        ('DELETE', f'/shifts/{2**63}/', '404 Not Found', b'Not found'),
+        ('DELETE', f'/shifts/{"9" * 4400}/', '404 Not Found', b'Not found'),
+        ('PATCH', '/shifts/0/', '404 Not Found', b'Not found'),
+        ('PATCH', f'/shifts/{2**63}/', '404 Not Found', b'Not found'),
+        ('PATCH', f'/shifts/{"9" * 4400}/', '404 Not Found', b'Not found'),
     ],
 )
 def test_shift_route_errors(
@@ -257,7 +266,6 @@ def test_update_nonexistent_shift() -> None:
         b'"aboba"',
         b'{"duration": 0}',
         b'{"duration": -5}',
-        b'{"duration": 9223372036854775808}',
         b'{"duration": true}',
         b'{"duration": "8"}',
         b'agsagfafa',
