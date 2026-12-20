@@ -17,10 +17,9 @@ class Response:
     ) -> None:
         self.status = status
         self.body = body.encode('utf-8') if isinstance(body, str) else body
-        self.headers = [
-            ('Content-Type', content_type),
-            ('Content-Length', str(len(self.body))),
-        ]
+        self.headers = [('Content-Type', content_type)]
+        if status != '204 No Content':
+            self.headers.append(('Content-Length', str(len(self.body))))
 
 
 def get_root(environ: WSGIEnvironment) -> Response:
@@ -83,7 +82,7 @@ def create_shift(environ: WSGIEnvironment) -> Response:
     result = validate_duration_request(environ)
     if isinstance(result, Response):
         return result
-    
+
     new_shift = db.create_shift(result)
     return Response(
         '201 Created',
@@ -104,7 +103,7 @@ def update_selected_shift(environ: WSGIEnvironment, shift_id: int) -> Response:
     result = validate_duration_request(environ)
     if isinstance(result, Response):
         return result
-    
+
     updated_shift = db.update_shift(shift_id, result)
     if updated_shift is not None:
         return Response(
@@ -112,6 +111,13 @@ def update_selected_shift(environ: WSGIEnvironment, shift_id: int) -> Response:
             json.dumps(updated_shift),
             'application/json',
         )
+    return Response('404 Not Found', 'Not found')
+
+
+def delete_selected_shift(environ: WSGIEnvironment, shift_id: int) -> Response:
+    result = db.delete_shift(shift_id)
+    if result:
+        return Response('204 No Content', '')
     return Response('404 Not Found', 'Not found')
 
 
@@ -126,6 +132,7 @@ ROUTES: dict[str, dict[str, Handler]] = {
     r'/shifts/(\d+)/': {
         'GET': get_selected_shift,
         'PATCH': update_selected_shift,
+        'DELETE': delete_selected_shift,
     },
 }
 

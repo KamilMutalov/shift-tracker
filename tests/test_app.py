@@ -202,7 +202,7 @@ def test_shift_route_errors(
     assert response.status == expected_status
     assert response.body == expected_body
     if expected_status == '405 Method Not Allowed':
-        assert ('Allow', 'GET, PATCH') in response.headers
+        assert ('Allow', 'GET, PATCH, DELETE') in response.headers
 
 
 @pytest.mark.usefixtures('test_db')
@@ -261,11 +261,40 @@ def test_update_shift_invalid_body(body: bytes) -> None:
     environ: WSGIEnvironment = {
         'REQUEST_METHOD': 'PATCH',
         'PATH_INFO': '/shifts/1/',
-        'CONTENT_LENGTH': str(len(body)),
         'CONTENT_TYPE': 'application/json',
+        'CONTENT_LENGTH': str(len(body)),
         'wsgi.input': BytesIO(body),
     }
     response = app.do_request(environ)
 
     assert response.status == '400 Bad Request'
     assert shift == db.get_shift(1)
+
+
+@pytest.mark.usefixtures('test_db')
+def test_delete_existing_shift() -> None:
+    db.create_shift(8)
+    environ: WSGIEnvironment = {
+        'REQUEST_METHOD': 'DELETE',
+        'PATH_INFO': '/shifts/1/',
+    }
+    response = app.do_request(environ)
+
+    assert response.status == '204 No Content'
+    assert response.body == b''
+    assert 'Content-Length' not in dict(response.headers)
+    assert db.get_shifts() == []
+
+
+@pytest.mark.usefixtures('test_db')
+def test_delete_nonexistent_shift() -> None:
+    shift = db.create_shift(8)
+    environ: WSGIEnvironment = {
+        'REQUEST_METHOD': 'DELETE',
+        'PATH_INFO': '/shifts/2/',
+    }
+    response = app.do_request(environ)
+
+    assert response.status == '404 Not Found'
+    assert response.body == b'Not found'
+    assert db.get_shift(1) == shift
