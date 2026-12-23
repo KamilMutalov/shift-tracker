@@ -35,6 +35,9 @@ def get_selected_shift(environ: WSGIEnvironment, shift_id: int) -> Response:
     return Response('404 Not Found', 'Not found')
 
 
+MAX_REQUEST_BODY_SIZE = 1024
+
+
 def validate_duration_request(environ: WSGIEnvironment) -> Response | int:
     content_length = environ.get('CONTENT_LENGTH')
     if not content_length:
@@ -47,6 +50,8 @@ def validate_duration_request(environ: WSGIEnvironment) -> Response | int:
 
     if content_length < 1:
         return Response('400 Bad Request', 'Content length must be positive')
+    if content_length > MAX_REQUEST_BODY_SIZE:
+        return Response('413 Content Too Large', 'Content too large')
 
     stream = environ['wsgi.input']
     body = stream.read(content_length)
@@ -56,8 +61,6 @@ def validate_duration_request(environ: WSGIEnvironment) -> Response | int:
         return Response('400 Bad Request', 'Invalid JSON')
     except UnicodeDecodeError:
         return Response('400 Bad Request', 'Invalid JSON encoding')
-    except ValueError:
-        return Response('400 Bad Request', 'Exceeds the digits limit')
 
     if not isinstance(data, dict):
         return Response('400 Bad Request', 'Object must be dict')
