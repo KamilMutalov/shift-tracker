@@ -55,7 +55,9 @@ def validate_duration_request(environ: WSGIEnvironment) -> Response | int:
     except json.JSONDecodeError:
         return Response('400 Bad Request', 'Invalid JSON')
     except UnicodeDecodeError:
-        return Response('400 Bad Request', 'Invalid JSON coding')
+        return Response('400 Bad Request', 'Invalid JSON encoding')
+    except ValueError:
+        return Response('400 Bad Request', 'Exceeds the digits limit')
 
     if not isinstance(data, dict):
         return Response('400 Bad Request', 'Object must be dict')

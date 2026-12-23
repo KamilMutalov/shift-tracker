@@ -110,6 +110,8 @@ def test_create_shift(duration: int) -> None:
         (b'{"duration": true}', '"duration" must be int'),
         (b'{"duration": "8"}', '"duration" must be int'),
         (b'{"duration": null}', '"duration" must be int'),
+        (f'{{"duration": {'9' * 5000}}}'.encode('utf-8'),
+            'Exceeds the digits limit'),
         (b'{}', '"duration" must be in dict'),
         (b'', 'Content length must be positive'),
         (b'[]', 'Object must be dict'),
@@ -254,6 +256,7 @@ def test_update_nonexistent_shift() -> None:
         b'{"duration": -5}',
         b'{"duration": true}',
         b'{"duration": "8"}',
+        f'{{"duration": {'9' * 5000}}}'.encode('utf-8'),
         b'agsagfafa',
     ],
 )
