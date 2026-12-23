@@ -110,8 +110,6 @@ def test_create_shift(duration: int) -> None:
         (b'{"duration": true}', '"duration" must be int'),
         (b'{"duration": "8"}', '"duration" must be int'),
         (b'{"duration": null}', '"duration" must be int'),
-        (f'{{"duration": {'9' * 5000}}}'.encode('utf-8'),
-            'Exceeds the digits limit'),
         (b'{}', '"duration" must be in dict'),
         (b'', 'Content length must be positive'),
         (b'[]', 'Object must be dict'),
@@ -256,7 +254,6 @@ def test_update_nonexistent_shift() -> None:
         b'{"duration": -5}',
         b'{"duration": true}',
         b'{"duration": "8"}',
-        f'{{"duration": {'9' * 5000}}}'.encode('utf-8'),
         b'agsagfafa',
     ],
 )
@@ -302,3 +299,24 @@ def test_delete_nonexistent_shift() -> None:
     assert response.status == '404 Not Found'
     assert response.body == b'Not found'
     assert db.get_shift(1) == shift
+
+
+@pytest.mark.usefixtures('test_db')
+@pytest.mark.parametrize(
+    'body_size, expected_status',
+    [(1024, '201 Created'), (1025, '413 Content Too Large')],
+)
+def test_validate_request_body_size(
+    body_size: int, expected_status: str
+) -> None:
+    body = b'{"duration": 8}'.ljust(body_size)
+    environ: WSGIEnvironment = {
+        'REQUEST_METHOD': 'POST',
+        'PATH_INFO': '/shifts/',
+        'CONTENT_TYPE': 'application/json',
+        'CONTENT_LENGTH': str(len(body)),
+        'wsgi.input': BytesIO(body),
+    }
+    response = app.do_request(environ)
+
+    assert response.status == expected_status
