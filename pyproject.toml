@@ -24,3 +24,6 @@ docstring-code-format = true
 [tool.ruff.lint.per-file-ignores]
 "test_*.py" = ["S101"]
 "*_test.py" = ["S101"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
